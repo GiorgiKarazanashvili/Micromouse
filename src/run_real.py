@@ -89,14 +89,17 @@ print("  max error ratio:", (e[1:] / e[:-1]).max(), " gamma:", gamma)
 print("\nQ5")
 episodes = 30000
 print("  training mazes, Q-learning with", episodes, "episodes, steps from the start (mean over 200 runs):")
+results = []
 for i in rng.choice(len(train), 10, replace=False):
     w, st, g = mazes[train[i]]
     P_t, R_t = build(w, g)
     _, pol_t, _ = my_value_iteration(P_t, R_t, gamma)
     Q = my_q_learning(P_t, R_t, gamma, episodes=episodes, seed=0)
     steps = my_steps_to_goal(P_t, Q.argmax(axis=0), st[0] * 16 + st[1])
+    steps_vi_t = my_steps_to_goal(P_t, pol_t, st[0] * 16 + st[1]).mean()
+    results.append((train[i], flood_fill(w, g)[st], steps_vi_t, steps.mean(), np.mean(steps < 1000)))
     print(f"   {train[i]:32s} shortest path {flood_fill(w, g)[st]:3d}   value iteration "
-          f"{my_steps_to_goal(P_t, pol_t, st[0] * 16 + st[1]).mean():6.1f}   Q-learning {steps.mean():6.1f}"
+          f"{steps_vi_t:6.1f}   Q-learning {steps.mean():6.1f}"
           f"   reached goal in {np.mean(steps < 1000):.0%} of runs")
 
 s0 = start[0] * 16 + start[1]
@@ -107,6 +110,31 @@ print(f"  {unseen}: shortest path {flood_fill(walls, goals)[start]} cells")
 print(f"  {unseen}: Q-learning {steps_q.mean():.1f} steps, value iteration {steps_vi.mean():.1f} steps"
       f" (mean over {len(steps_q)} runs)")
 print(f"  {unseen}: max |max_a Q - V| = {np.abs(Q.max(axis=0) - V).max():.3f}")
+
+results = sorted(results, key=lambda x: x[1])
+results.append((unseen + " (unseen)", flood_fill(walls, goals)[start], steps_vi.mean(), steps_q.mean(),
+                np.mean(steps_q < 1000)))
+names = [x[0].replace(".txt", "").replace("Maze", "") for x in results]
+x = np.arange(len(results))
+fig, ax = plt.subplots(figsize=(11, 5))
+for j, (label, color) in enumerate([("Shortest path (flood fill)", "#9c9c9c"),
+                                    ("Value iteration", "#257de0"), ("Q-learning", "#f47230")]):
+    vals = [r[j + 1] if j < 2 or r[4] > 0 else 0 for r in results]
+    ax.bar(x + (j - 1) * 0.27, vals, 0.25, label=label, color=color)
+for k, r in enumerate(results):
+    if r[4] == 0:
+        ax.text(x[k] + 0.27, 4, "did not\nreach goal", ha="center", va="bottom", fontsize=7, rotation=90)
+ax.axvline(len(results) - 1.5, color="k", lw=1, ls=":")
+ax.set_xticks(x)
+ax.set_xticklabels(names, rotation=30, ha="right", fontsize=8)
+ax.set_ylabel("steps from start to goal (mean over 200 runs)")
+ax.set_title(f"Steps to the goal: Q-learning and value iteration against the shortest path (p = {slip})")
+ax.legend(frameon=False)
+ax.spines[["top", "right"]].set_visible(False)
+ax.grid(axis="y", alpha=0.3)
+ax.set_axisbelow(True)
+fig.tight_layout()
+fig.savefig(os.path.join("figures", "results_baseline.png"), dpi=150)
 
 print("\nAssumptions")
 eig = np.linalg.eigvals(P_pi)
